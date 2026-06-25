@@ -1,0 +1,91 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply font-sans text-slate-200 select-none;
+  }
+
+  /* Custom compact scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-obsidian-950;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-obsidian-700 rounded-full hover:bg-obsidian-600 transition-colors;
+  }
+}
+
+@layer components {
+  /* Premium Glassmorphic container panels */
+  .glass-panel {
+    background: rgba(21, 27, 39, 0.5); /* Obsidian-800 with transparency */
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4);
+  }
+
+  .glass-card {
+    background: rgba(26, 34, 48, 0.3); /* Obsidian-700 with transparency */
+    border: 1px solid rgba(255, 255, 255, 0.03);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.05), 0 4px 10px rgba(0, 0, 0, 0.3);
+  }
+
+  /* Custom range sliders styling (gold accents, flat dark handles) */
+  input[type="range"] {
+    @apply w-full h-1 bg-obsidian-900 rounded-lg appearance-none cursor-pointer outline-none transition-all;
+    background-image: linear-gradient(#d4af37, #d4af37);
+    background-size: 50% 100%;
+    background-repeat: no-repeat;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    @apply h-1 bg-obsidian-900 border-none rounded-lg;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    @apply w-3.5 h-3.5 bg-gold-500 rounded-full appearance-none shadow-md border-none transition-all hover:scale-125;
+    margin-top: -5px; /* Offset track alignment */
+    box-shadow: 0 0 10px rgba(212, 175, 55, 0.5);
+  }
+
+  input[type="range"]:active::-webkit-slider-thumb {
+    @apply scale-125 bg-gold-400;
+    box-shadow: 0 0 15px rgba(212, 175, 55, 0.8);
+  }
+
+  /* Vertical faders for Equalizer */
+  .eq-slider {
+    -webkit-appearance: slider-vertical;
+    @apply w-1 h-32 bg-obsidian-900 rounded-lg cursor-pointer outline-none;
+  }
+}
+
+/* Accent Glowing Animation */
+@keyframes pulse-glow {
+  0%, 100% {
+    opacity: 0.4;
+    box-shadow: 0 0 10px rgba(212, 175, 55, 0.2);
+  }
+  50% {
+    opacity: 0.8;
+    box-shadow: 0 0 20px rgba(212, 175, 55, 0.6);
+  }
+}
+
+.gold-glow {
+  animation: pulse-glow 3s infinite;
+}
+
+/* Background mesh network styling */
+.mesh-bg {
+  background-color: #07090d;
+  background-image: 
+    radial-gradient(at 10% 20%, rgba(212, 175, 55, 0.03) 0px, transparent 50%),
+    radial-gradient(at 90% 80%, rgba(35, 45, 64, 0.15) 0px, transparent 50%);
+}
