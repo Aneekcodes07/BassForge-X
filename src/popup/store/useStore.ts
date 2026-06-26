@@ -1,6 +1,8 @@
 import { create } from 'zustand';
-import { AudioState, BassSettings, SpatialSettings, LimiterSettings, LoudnessSettings, Preset, WebsiteProfile, EqBand, TelemetryData, PersonalSoundProfile } from '../../shared/types';
+import { AudioState, BassSettings, SpatialSettings, LimiterSettings, LoudnessSettings, Preset, WebsiteProfile, EqBand, TelemetryData, PersonalSoundProfile, SoundDNA, Recommendation } from '../../shared/types';
 import { DEFAULT_AUDIO_STATE, DEFAULT_PRESETS, DEFAULT_PROFILES } from '../../shared/constants';
+import { DEFAULT_SOUND_DNA, updateSoundDna } from '../../shared/soundDna';
+import { generateRecommendations } from '../../shared/recommendationEngine';
 
 interface State {
   audioState: AudioState;
@@ -11,6 +13,8 @@ interface State {
   activeTabDomain: string;
   initialized: boolean;
   telemetry: TelemetryData;
+  soundDna: SoundDNA;
+  recommendations: Recommendation[];
 }
 
 interface Actions {
@@ -45,6 +49,10 @@ interface Actions {
   setHasCompletedOnboarding: (completed: boolean) => void;
   fixAudioQualityAutomatically: () => void;
   setAbCompareMode: (mode: 'none' | 'a' | 'b') => void;
+  applyRecommendation: (recId: string) => void;
+  dismissRecommendation: (recId: string) => void;
+  resetSoundDna: () => void;
+  importSoundDna: (jsonStr: string) => boolean;
 }
 
 const applyOutcomes = (state: AudioState): AudioState => {
@@ -222,6 +230,19 @@ const applyOutcomes = (state: AudioState): AudioState => {
 };
 
 export const useStore = create<State & Actions>((set, get) => {
+  // Helper to record user actions and update Sound DNA & Recommendations
+  const recordUserAction = (actionType: string, payload: any) => {
+    const currentDna = get().soundDna;
+    const nextDna = updateSoundDna(currentDna, { type: actionType, payload });
+    
+    // Generate recommendations based on the new DNA
+    const currentRecs = get().recommendations;
+    const nextRecs = generateRecommendations(nextDna, get().audioState, currentRecs);
+
+    set({ soundDna: nextDna, recommendations: nextRecs });
+    chrome.storage.local.set({ soundDna: nextDna, recommendations: nextRecs });
+  };
+
   // Helper to sync the current audio stack state into the active website profile's custom settings
   const syncProfileSettings = (nextState: AudioState, presetId: string) => {
     const { activeTabDomain, profiles, autoSwitchProfiles } = get();
@@ -263,6 +284,8 @@ export const useStore = create<State & Actions>((set, get) => {
     autoSwitchProfiles: true,
     activeTabDomain: '',
     initialized: false,
+    soundDna: DEFAULT_SOUND_DNA,
+    recommendations: [],
     telemetry: {
       lufsShortTerm: -70.0,
       lufsIntegrated: -70.0,
@@ -282,13 +305,15 @@ export const useStore = create<State & Actions>((set, get) => {
 
       // Load configurations from Chrome local storage
       chrome.storage.local.get(
-        ['audioState', 'presets', 'profiles', 'autoSwitchProfiles', 'activePresetId'],
+        ['audioState', 'presets', 'profiles', 'autoSwitchProfiles', 'activePresetId', 'soundDna', 'recommendations'],
         (result) => {
           const audioState = (result.audioState as AudioState) || DEFAULT_AUDIO_STATE;
           const presets = (result.presets as Preset[]) || DEFAULT_PRESETS;
           const profiles = (result.profiles as WebsiteProfile[]) || DEFAULT_PROFILES;
           const autoSwitchProfiles = result.autoSwitchProfiles !== undefined ? result.autoSwitchProfiles : true;
           const activePresetId = result.activePresetId || 'reference';
+          const soundDna = (result.soundDna as SoundDNA) || DEFAULT_SOUND_DNA;
+          const recommendations = (result.recommendations as Recommendation[]) || [];
 
           set({
             audioState,
@@ -296,6 +321,8 @@ export const useStore = create<State & Actions>((set, get) => {
             profiles,
             autoSwitchProfiles,
             activePresetId,
+            soundDna,
+            recommendations,
             initialized: true,
           });
         }
@@ -361,6 +388,12 @@ export const useStore = create<State & Actions>((set, get) => {
           if (changes.autoSwitchProfiles) {
             updates.autoSwitchProfiles = changes.autoSwitchProfiles.newValue;
           }
+          if (changes.soundDna) {
+            updates.soundDna = changes.soundDna.newValue;
+          }
+          if (changes.recommendations) {
+            updates.recommendations = changes.recommendations.newValue;
+          }
           if (Object.keys(updates).length > 0) {
             set(updates);
           }
@@ -376,6 +409,7 @@ export const useStore = create<State & Actions>((set, get) => {
     setEqBandGain: (bandId, gain) => {
       const nextEq = get().audioState.equalizer.map(b => b.id === bandId ? { ...b, gain } : b);
       updateAudioStateAndSync({ ...get().audioState, equalizer: nextEq }, 'custom');
+      recordUserAction('ADJUST_EQ_BAND', { bandId, gain });
     },
 
     setEqBandFreq: (bandId, frequency) => {
@@ -396,16 +430,28 @@ export const useStore = create<State & Actions>((set, get) => {
     setBassSetting: (key, value) => {
       const nextBass = { ...get().audioState.bass, [key]: value };
       updateAudioStateAndSync({ ...get().audioState, bass: nextBass }, 'custom');
+      if (key === 'subBassBoost' || key === 'bassEnhance') {
+        recordUserAction('ADJUST_BASS', {
+          subBassBoost: nextBass.subBassBoost,
+          bassEnhance: nextBass.bassEnhance
+        });
+      }
     },
 
     setSpatialSetting: (key, value) => {
       const nextSpatial = { ...get().audioState.spatial, [key]: value };
       updateAudioStateAndSync({ ...get().audioState, spatial: nextSpatial }, 'custom');
+      if (key === 'width') {
+        recordUserAction('ADJUST_WIDTH', { width: value });
+      }
     },
 
     setLimiterSetting: (key, value) => {
       const nextLimiter = { ...get().audioState.limiter, [key]: value };
       updateAudioStateAndSync({ ...get().audioState, limiter: nextLimiter }, 'custom');
+      if (key === 'enabled') {
+        recordUserAction('TOGGLE_LIMITER', { enabled: value });
+      }
     },
 
     setLoudnessSetting: (key, value) => {
@@ -428,6 +474,7 @@ export const useStore = create<State & Actions>((set, get) => {
       };
 
       updateAudioStateAndSync(nextAudio, presetId);
+      recordUserAction('SET_PRESET', { presetId });
     },
 
     saveCustomPreset: (name, author = 'User', description = '', category = 'Flat') => {
@@ -517,7 +564,8 @@ export const useStore = create<State & Actions>((set, get) => {
         audioState: get().audioState,
         presets: get().presets,
         profiles: get().profiles,
-        autoSwitchProfiles: get().autoSwitchProfiles
+        autoSwitchProfiles: get().autoSwitchProfiles,
+        soundDna: get().soundDna
       };
       return JSON.stringify(config, null, 2);
     },
@@ -532,11 +580,14 @@ export const useStore = create<State & Actions>((set, get) => {
           return false;
         }
 
+        const soundDna = config.soundDna || DEFAULT_SOUND_DNA;
+
         set({
           audioState: config.audioState,
           presets: config.presets,
           profiles: config.profiles,
           autoSwitchProfiles: config.autoSwitchProfiles !== undefined ? config.autoSwitchProfiles : true,
+          soundDna,
           initialized: true
         });
 
@@ -544,7 +595,8 @@ export const useStore = create<State & Actions>((set, get) => {
           audioState: config.audioState,
           presets: config.presets,
           profiles: config.profiles,
-          autoSwitchProfiles: config.autoSwitchProfiles !== undefined ? config.autoSwitchProfiles : true
+          autoSwitchProfiles: config.autoSwitchProfiles !== undefined ? config.autoSwitchProfiles : true,
+          soundDna
         });
 
         return true;
@@ -588,6 +640,7 @@ export const useStore = create<State & Actions>((set, get) => {
         listeningMode: mode
       });
       updateAudioStateAndSync(nextAudio, mode);
+      recordUserAction('SET_MODE', { mode });
     },
 
     setDeviceType: (device) => {
@@ -598,6 +651,7 @@ export const useStore = create<State & Actions>((set, get) => {
         hasCompletedOnboarding: true
       });
       updateAudioStateAndSync(nextAudio, current.listeningMode || 'music');
+      recordUserAction('SET_DEVICE', { device });
     },
 
     setDialogueStrength: (strength) => {
@@ -645,6 +699,7 @@ export const useStore = create<State & Actions>((set, get) => {
         dialogueEnhancer: !current.dialogueEnhancer
       });
       updateAudioStateAndSync(nextAudio, current.listeningMode || 'music');
+      recordUserAction('TOGGLE_DIALOGUE', { enabled: nextAudio.dialogueEnhancer });
     },
 
     toggleShowAdvanced: () => {
@@ -681,6 +736,61 @@ export const useStore = create<State & Actions>((set, get) => {
       const nextState = { ...current, abCompareMode: mode };
       updateAudioStateAndSync(nextState, get().activePresetId);
     },
+
+    applyRecommendation: (recId) => {
+      const rec = get().recommendations.find(r => r.id === recId);
+      if (!rec) return;
+
+      const currentAudio = get().audioState;
+      let nextAudio = { ...currentAudio };
+
+      if (rec.actionType === 'apply_listening_mode') {
+        nextAudio = applyOutcomes({
+          ...currentAudio,
+          listeningMode: rec.actionValue
+        });
+      } else if (rec.actionType === 'apply_dialogue') {
+        nextAudio = applyOutcomes({
+          ...currentAudio,
+          dialogueEnhancer: rec.actionValue,
+          dialogueStrength: 'balanced'
+        });
+      }
+
+      const nextRecs = get().recommendations.map(r => r.id === recId ? { ...r, applied: true } : r);
+      set({ recommendations: nextRecs });
+      chrome.storage.local.set({ recommendations: nextRecs });
+
+      updateAudioStateAndSync(nextAudio, nextAudio.listeningMode || 'music');
+    },
+
+    dismissRecommendation: (recId) => {
+      const nextRecs = get().recommendations.map(r => r.id === recId ? { ...r, dismissed: true } : r);
+      set({ recommendations: nextRecs });
+      chrome.storage.local.set({ recommendations: nextRecs });
+    },
+
+    resetSoundDna: () => {
+      set({ soundDna: DEFAULT_SOUND_DNA, recommendations: [] });
+      chrome.storage.local.set({ soundDna: DEFAULT_SOUND_DNA, recommendations: [] });
+    },
+
+    importSoundDna: (jsonStr) => {
+      try {
+        const imported = JSON.parse(jsonStr) as SoundDNA;
+        if (imported && typeof imported === 'object' && imported.version && imported.preferences) {
+          set({ soundDna: imported, recommendations: [] });
+          chrome.storage.local.set({ soundDna: imported, recommendations: [] });
+          return true;
+        }
+        return false;
+      } catch (e) {
+        return false;
+      }
+    }
   };
 });
+
+export default useStore;
+
 

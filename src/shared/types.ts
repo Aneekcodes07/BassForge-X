@@ -56,6 +56,47 @@ export interface PersonalSoundProfile {
   answers: Record<number, 'a' | 'b'>;
 }
 
+export interface SoundDNA {
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+
+  confidence: number;
+
+  preferences: {
+    bass: number;
+    warmth: number;
+    clarity: number;
+    treble: number;
+    stereoWidth: number;
+    dynamics: number;
+    dialogue: number;
+  };
+
+  listeningHabits: {
+    musicMinutes: number;
+    movieMinutes: number;
+    gamingMinutes: number;
+    podcastMinutes: number;
+  };
+
+  favoriteModes: Record<string, number>;
+  favoritePresets: Record<string, number>;
+  deviceUsage: Record<string, number>;
+}
+
+export interface Recommendation {
+  id: string;
+  type: string;
+  title: string;
+  text: string;
+  reasons: string[];
+  actionType: 'apply_listening_mode' | 'apply_bass_profile' | 'apply_preset' | 'apply_dialogue' | 'suggest_setup' | 'other';
+  actionValue: any;
+  applied: boolean;
+  dismissed: boolean;
+}
+
 export interface AudioState {
   enabled: boolean;
   preGain: number;       // -12 to 12 dB

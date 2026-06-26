@@ -1,4 +1,6 @@
 import { AudioState, Preset } from '../shared/types';
+import { DEFAULT_SOUND_DNA, updateSoundDna } from '../shared/soundDna';
+import { generateRecommendations } from '../shared/recommendationEngine';
 
 console.log('[BassForge X] Isolated bridge content script loaded.');
 
@@ -135,3 +137,89 @@ chrome.runtime.onConnect.addListener((port) => {
 
 // Initial boot fetch
 fetchAndBroadcastState();
+
+// Passive Habits Learning Tracker
+let activeTelemetryFrames = 0;
+let activeCategories: Record<string, number> = {};
+
+window.addEventListener('message', (event) => {
+  if (event.source !== window) return;
+  const data = event.data;
+  if (!data) return;
+
+  if (data.source === 'BASSFORGE_MAIN' && data.type === 'TELEMETRY_FRAME') {
+    const telemetry = data.telemetry;
+    if (!telemetry) return;
+
+    // Count only if there are active media streams and the level is audibly active (e.g. > -55 dB)
+    const isAudiblyActive = telemetry.debugMediaElementsCount && 
+                            telemetry.debugMediaElementsCount > 0 && 
+                            telemetry.debugAudioLevel !== undefined && 
+                            telemetry.debugAudioLevel > -55;
+
+    if (isAudiblyActive) {
+      activeTelemetryFrames++;
+      const cat = telemetry.classification || 'flat';
+      activeCategories[cat] = (activeCategories[cat] || 0) + 1;
+
+      // 600 frames at 100ms intervals = 60 seconds (1 minute of active listening)
+      if (activeTelemetryFrames >= 600) {
+        activeTelemetryFrames = 0;
+        
+        // Determine dominant classification category in this minute
+        let dominantCategory = 'flat';
+        let maxCount = 0;
+        Object.entries(activeCategories).forEach(([category, count]) => {
+          if (count > maxCount) {
+            maxCount = count;
+            dominantCategory = category;
+          }
+        });
+        activeCategories = {}; // reset
+
+        // Map classification category to listeningHabits group
+        let habitGroup: 'music' | 'movie' | 'gaming' | 'podcast' = 'music';
+        
+        // Heuristics for gaming
+        const host = window.location.hostname.toLowerCase();
+        const isGamingSite = host.includes('twitch.tv') || 
+                             host.includes('roblox.com') || 
+                             host.includes('crazygames.com') || 
+                             host.includes('poki.com') || 
+                             host.includes('y8.com') || 
+                             host.includes('steamcommunity.com');
+                             
+        if (isGamingSite) {
+          habitGroup = 'gaming';
+        } else if (dominantCategory === 'movie') {
+          habitGroup = 'movie';
+        } else if (dominantCategory === 'speech' || dominantCategory === 'podcast') {
+          habitGroup = 'podcast';
+        } else {
+          habitGroup = 'music';
+        }
+
+        // Fetch Sound DNA, update it, and write it back to chrome storage
+        chrome.storage.local.get(['soundDna', 'audioState', 'recommendations'], (res) => {
+          const oldDna = res.soundDna || DEFAULT_SOUND_DNA;
+          const audioState = res.audioState || {};
+          const nextDna = updateSoundDna(oldDna, {
+            type: 'INCREMENT_MINUTES',
+            payload: { category: habitGroup, minutes: 1 }
+          });
+          
+          // Re-evaluate recommendations
+          const oldRecs = res.recommendations || [];
+          const nextRecs = generateRecommendations(nextDna, audioState, oldRecs);
+
+          chrome.storage.local.set({
+            soundDna: nextDna,
+            recommendations: nextRecs
+          });
+          console.log(`[BassForge passive tracker] Logged 1 minute of ${habitGroup.toUpperCase()} listening habits. DNA confidence is now ${nextDna.confidence}%.`);
+        });
+      }
+    }
+  }
+});
+

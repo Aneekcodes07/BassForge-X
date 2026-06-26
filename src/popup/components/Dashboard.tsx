@@ -14,7 +14,8 @@ import {
   Gamepad2,
   CheckCircle2,
   ShieldAlert,
-  ChevronRight
+  ChevronRight,
+  Fingerprint
 } from 'lucide-react';
 
 const Dashboard: React.FC = () => {
@@ -33,7 +34,11 @@ const Dashboard: React.FC = () => {
     setAbCompareMode,
     setDialogueStrength,
     setAdaptiveEngineEnabled,
-    savePersonalProfile
+    savePersonalProfile,
+    soundDna,
+    recommendations,
+    applyRecommendation,
+    dismissRecommendation
   } = useStore();
 
   const [hoveredMode, setHoveredMode] = useState<string | null>(null);
@@ -631,6 +636,57 @@ const Dashboard: React.FC = () => {
           </div>
         </div>
       </button>
+
+      {/* SOUND DNA PROFILE SUMMARY CARD */}
+      <div className="glass-panel p-3.5 rounded-xl border border-obsidian-800/30 flex flex-col gap-2.5">
+        <div className="flex justify-between items-center">
+          <div className="flex items-center gap-1.5">
+            <Fingerprint className="w-4 h-4 text-gold-500 animate-pulse" />
+            <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wide">Sound DNA Adaptive Engine</h3>
+          </div>
+          <span className="text-[9px] font-mono text-slate-500 bg-obsidian-950 px-2 py-0.5 rounded border border-obsidian-900">
+            CONFIDENCE: <strong className="text-gold-500">{soundDna.confidence}%</strong>
+          </span>
+        </div>
+
+        {/* Small habits readout */}
+        <div className="flex justify-between text-[10px] text-slate-450 font-mono">
+          <span>Active Learning:</span>
+          <div className="flex gap-2">
+            <span>Music: {soundDna.listeningHabits.musicMinutes}m</span>
+            <span>•</span>
+            <span>Movies: {soundDna.listeningHabits.movieMinutes}m</span>
+            <span>•</span>
+            <span>Gaming: {soundDna.listeningHabits.gamingMinutes}m</span>
+            <span>•</span>
+            <span>Podcast: {soundDna.listeningHabits.podcastMinutes}m</span>
+          </div>
+        </div>
+
+        {/* Inline Suggestion trigger */}
+        {recommendations.filter(r => !r.applied && !r.dismissed).length > 0 && (
+          <div className="bg-gold-500/5 border border-gold-500/20 rounded-lg p-2 flex justify-between items-center text-[10px]">
+            <span className="text-slate-350 leading-normal truncate pr-2 flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-gold-500 animate-ping" />
+              <strong>Suggestion:</strong> {recommendations.filter(r => !r.applied && !r.dismissed)[0].text}
+            </span>
+            <div className="flex gap-1.5 flex-shrink-0">
+              <button
+                onClick={() => dismissRecommendation(recommendations.filter(r => !r.applied && !r.dismissed)[0].id)}
+                className="bg-obsidian-950 border border-obsidian-800 text-slate-500 px-2 py-0.5 rounded hover:text-slate-400 text-[9px] font-bold cursor-pointer"
+              >
+                Dismiss
+              </button>
+              <button
+                onClick={() => applyRecommendation(recommendations.filter(r => !r.applied && !r.dismissed)[0].id)}
+                className="bg-gold-500 text-obsidian-950 px-2.5 py-0.5 rounded hover:bg-gold-450 text-[9px] font-bold cursor-pointer"
+              >
+                Apply
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* A/B COMPARE & BLIND TEST CONSOLE */}
       <div className="bg-obsidian-900/40 border border-obsidian-800/40 rounded-xl p-3.5 space-y-3.5">

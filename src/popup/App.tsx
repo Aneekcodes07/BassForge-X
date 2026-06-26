@@ -10,7 +10,8 @@ import {
   FolderHeart, 
   Power, 
   Info,
-  BarChart2
+  BarChart2,
+  Dna
 } from 'lucide-react';
 import { INITIAL_EQ_BANDS } from '../shared/constants';
 
@@ -22,8 +23,9 @@ import SpatialControls from './components/SpatialControls';
 import PresetsPanel from './components/PresetsPanel';
 import SettingsPanel from './components/SettingsPanel';
 import AdvancedVisualizers from './components/AdvancedVisualizers';
+import SoundDnaPanel from './components/SoundDnaPanel';
 
-type Tab = 'dashboard' | 'equalizer' | 'bass' | 'spatial' | 'presets' | 'settings' | 'analysis';
+type Tab = 'dashboard' | 'equalizer' | 'bass' | 'spatial' | 'presets' | 'settings' | 'analysis' | 'dna';
 
 const App: React.FC = () => {
   const { 
@@ -85,13 +87,14 @@ const App: React.FC = () => {
     { id: 'bass', label: 'Pure Bass', icon: Disc },
     { id: 'spatial', label: '3D Spatial', icon: Compass },
     { id: 'analysis', label: 'Analysis Lab', icon: BarChart2 },
+    { id: 'dna', label: 'Sound DNA', icon: Dna },
     { id: 'presets', label: 'Presets', icon: FolderHeart },
     { id: 'settings', label: 'Settings', icon: SettingsIcon },
   ];
 
   const filteredNavItems = navItems.filter((item) => {
     if (!audioState.showAdvanced) {
-      return item.id === 'dashboard' || item.id === 'settings';
+      return item.id === 'dashboard' || item.id === 'settings' || item.id === 'dna';
     }
     return true;
   });
@@ -211,6 +214,7 @@ const App: React.FC = () => {
               {activeTab === 'bass' && <BassControls />}
               {activeTab === 'spatial' && <SpatialControls />}
               {activeTab === 'analysis' && <AdvancedVisualizers />}
+              {activeTab === 'dna' && <SoundDnaPanel />}
               {activeTab === 'presets' && <PresetsPanel />}
               {activeTab === 'settings' && <SettingsPanel />}
             </motion.div>
